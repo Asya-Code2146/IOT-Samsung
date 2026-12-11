@@ -1,0 +1,19 @@
+# ==============================================================================
+# Daftar Library Python untuk AI Object Detection (TensorFlow Lite) + MQTT
+# Disarankan dijalankan menggunakan Python 3.10 (.venv) agar 100% kompatibel.
+# ==============================================================================
+
+# [UBAH DISINI] Runtime TensorFlow paling ringan (LiteRT / pengganti resmi tflite-runtime)
+ai-edge-litert>=2.1.0,<3.0.0
+
+# Pengolahan gambar & video stream ESP32-CAM / Webcam
+opencv-python>=4.9.0,<5.0.0
+
+# Komputasi array numerik (kompatibel dengan ai-edge-litert & opencv)
+numpy>=1.26.4,<2.3.0
+
+# Komunikasi MQTT ke ESP32 30-Pin dan ESP32-CAM
+paho-mqtt>=2.1.0,<3.0.0
+
+# Download model TFLite otomatis jika file model belum ada
+requests>=2.31.0
