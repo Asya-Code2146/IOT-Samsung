@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pantau IoT & AI Keamanan Jarak</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .header h1 { font-size: 22px; font-weight: 700; }
+    .header p { font-size: 13px; color: var(--muted); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn.active {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .badge {
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .status-banner {
+      padding: 16px 20px;
+      border-radius: 8px;
+      border-left: 6px solid #16a34a;
+      background: #ecfdf5;
+      color: #14532d;
+      margin-bottom: 18px;
+    }
+    .status-banner.waspada {
+      border-left-color: #d97706;
+      background: #fffbeb;
+      color: #78350f;
+    }
+    .status-banner.bahaya {
+      border-left-color: #dc2626;
+      background: #fef2f2;
+      color: #7f1d1d;
+    }
+    .status-label { font-size: 12px; font-weight: 700; text-transform: uppercase; }
+    .status-title { font-size: 26px; font-weight: 800; margin: 2px 0; }
+    .status-desc { font-size: 14px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .metric-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .metric-value { font-size: 24px; font-weight: 700; margin: 4px 0; }
+    .metric-sub { font-size: 12px; color: var(--muted); }
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .chart-card h2 { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+    .chart-wrap { position: relative; height: 320px; }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Dashboard Pemantauan IoT & AI</h1>
+        <p>Sensor Ultrasonik ESP32, Kamera AI, dan Klasifikasi Risiko Real-Time</p>
+      </div>
+      <div class="controls">
+        <span id="connBadge" class="badge">MQTT: Menghubungkan...</span>
+        <button id="simBtn" class="btn" type="button">Simulation Mode: OFF</button>
+        <button id="clearBtn" class="btn" type="button">Reset Grafik</button>
+      </div>
+    </div>
+
+    <div id="statusBanner" class="status-banner">
+      <div class="status-label">Status Prediksi AI</div>
+      <div id="statusTitle" class="status-title">MENUNGGU DATA</div>
+      <div id="statusDesc" class="status-desc">Menunggu data sensor dari broker MQTT atau aktifkan Simulation Mode.</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="metric-label">Jarak Sensor</div>
+        <div id="valDistCm" class="metric-value">-</div>
+        <div id="subDistCm" class="metric-sub">Batas aman: >= 120 cm</div>
+      </div>
+      <div class="card">
+        <div class="metric-label">Jarak (Meter)</div>
+        <div id="valDistM" class="metric-value">-</div>
+        <div id="subRelay" class="metric-sub">Relay: -</div>
+      </div>
+      <div class="card">
+        <div class="metric-label">Objek Kamera AI</div>
+        <div id="valObj" class="metric-value">-</div>
+        <div id="subConf" class="metric-sub">Keyakinan: -</div>
+      </div>
+      <div class="card">
+        <div class="metric-label">Kelas Risiko</div>
+        <div id="valClass" class="metric-value">-</div>
+        <div id="subTime" class="metric-sub">Pembaruan: -</div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <h2>Grafik Historis Jarak Sensor (cm)</h2>
+      <div class="chart-wrap">
+        <canvas id="historyChart"></canvas>
+      </div>
+      <div class="actions">
+        <button class="btn" type="button" onclick="sendCmd('esp32/cmd', 'relay', 1)">Relay ON</button>
+        <button class="btn" type="button" onclick="sendCmd('esp32/cmd', 'relay', 0)">Relay OFF</button>
+        <button class="btn" type="button" onclick="sendCmd('cam/cmd', 'flash', 1)">Flash ON</button>
+        <button class="btn" type="button" onclick="sendCmd('cam/cmd', 'flash', 0)">Flash OFF</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOPIC_PREFIX = "ai_iot/lks_project";
+    const BROKER_WSS = "wss://broker.hivemq.com:8884/mqtt";
+
+    let simMode = false;
+    let simDist = 95.0;
+    let simTimer = null;
+    let latestAi = { object: "-", confidence: 0 };
+    let latestSensor = { distance_cm: -1, distance_m: -1, relay_on: false };
+
+    const ctx = document.getElementById("historyChart").getContext("2d");
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [{
+          label: "Jarak (cm)",
+          data: [],
+          borderColor: "#2563eb",
+          backgroundColor: "rgba(37, 99, 235, 0.1)",
+          borderWidth: 2.5,
+          tension: 0.25,
+          fill: true,
+          pointRadius: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { beginAtZero: true, suggestedMax: 160 }
+        }
+      }
+    });
+
+    function classifyRisk(distCm, personDetected, conf) {
+      if (distCm <= 50.0 || (distCm <= 65.0 && personDetected && conf >= 0.70)) {
+        return {
+          label: "BAHAYA",
+          css: "bahaya",
+          desc: "Jarak kritis (<= 50 cm) atau objek target sangat dekat."
+        };
+      }
+      if (distCm < 120.0) {
+        return {
+          label: "WASPADA",
+          css: "waspada",
+          desc: "Objek memasuki zona waspada (> 50 cm hingga < 120 cm)."
+        };
+      }
+      return {
+        label: "AMAN",
+        css: "",
+        desc: "Jarak aman (>= 120 cm). Tidak ada ancaman terdeteksi."
+      };
+    }
+
+    function updateDashboard(distCm, distM, relayOn, objName, conf) {
+      if (distCm < 0) return;
+
+      const nowStr = new Date().toLocaleTimeString("id-ID", { hour12: false });
+      const personDetected = objName.toLowerCase() === "person";
+      const risk = classifyRisk(distCm, personDetected, conf);
+
+      const banner = document.getElementById("statusBanner");
+      banner.className = "status-banner " + risk.css;
+      document.getElementById("statusTitle").textContent = risk.label;
+      document.getElementById("statusDesc").textContent = risk.desc;
+
+      document.getElementById("valDistCm").textContent = distCm.toFixed(1) + " cm";
+      const delta = distCm - 120.0;
+      document.getElementById("subDistCm").textContent = (delta >= 0 ? "+" : "") + delta.toFixed(1) + " cm dari batas aman";
+
+      document.getElementById("valDistM").textContent = distM.toFixed(2) + " m";
+      document.getElementById("subRelay").textContent = relayOn ? "Relay: ON" : "Relay: OFF";
+
+      document.getElementById("valObj").textContent = objName !== "-" ? objName.toUpperCase() : "TIDAK ADA";
+      document.getElementById("subConf").textContent = conf > 0 ? "Keyakinan: " + (conf * 100).toFixed(1) + "%" : "Standby";
+
+      document.getElementById("valClass").textContent = risk.label;
+      document.getElementById("subTime").textContent = "Pembaruan: " + nowStr;
+
+      chart.data.labels.push(nowStr);
+      chart.data.datasets[0].data.push(distCm);
+      if (chart.data.labels.length > 60) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+      }
+      chart.update("none");
+    }
+
+    const client = mqtt.connect(BROKER_WSS, {
+      clientId: "vercel_dash_" + Math.floor(Math.random() * 100000),
+      reconnectPeriod: 3000
+    });
+
+    client.on("connect", function () {
+      const badge = document.getElementById("connBadge");
+      badge.textContent = "MQTT: Terhubung";
+      badge.classList.add("ok");
+      client.subscribe(TOPIC_PREFIX + "/esp32/sensor");
+      client.subscribe(TOPIC_PREFIX + "/ai/detection");
+    });
+
+    client.on("close", function () {
+      const badge = document.getElementById("connBadge");
+      badge.textContent = "MQTT: Terputus";
+      badge.classList.remove("ok");
+    });
+
+    client.on("message", function (topic, message) {
+      if (simMode) return;
+      try {
+        const data = JSON.parse(message.toString());
+        if (topic === TOPIC_PREFIX + "/esp32/sensor") {
+          latestSensor = data;
+          if (typeof data.distance_cm === "number" && data.distance_cm >= 0) {
+            updateDashboard(
+              data.distance_cm,
+              data.distance_m ?? data.distance_cm / 100.0,
+              Boolean(data.relay_on),
+              latestAi.object || "-",
+              Number(latestAi.confidence || 0)
+            );
+          }
+        } else if (topic === TOPIC_PREFIX + "/ai/detection") {
+          latestAi = data;
+        }
+      } catch (e) {}
+    });
+
+    function sendCmd(subTopic, cmd, value) {
+      if (client.connected) {
+        client.publish(TOPIC_PREFIX + "/" + subTopic, JSON.stringify({ cmd: cmd, value: value }));
+      }
+    }
+
+    document.getElementById("simBtn").addEventListener("click", function () {
+      simMode = !simMode;
+      this.textContent = simMode ? "Simulation Mode: ON" : "Simulation Mode: OFF";
+      this.classList.toggle("active", simMode);
+
+      if (simMode) {
+        simTimer = setInterval(function () {
+          simDist = Math.max(12, Math.min(180, simDist + (Math.random() * 44 - 22)));
+          const person = simDist < 110 && Math.random() < 0.75;
+          const obj = person ? "person" : "-";
+          const conf = person ? 0.65 + Math.random() * 0.3 : 0;
+          updateDashboard(simDist, simDist / 100.0, simDist <= 50, obj, conf);
+        }, 1500);
+      } else {
+        clearInterval(simTimer);
+      }
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", function () {
+      chart.data.labels = [];
+      chart.data.datasets[0].data = [];
+      chart.update();
+    });
+  </script>
+</body>
+</html>
